@@ -8,6 +8,7 @@ import { userDb } from "../database/db";
 import { requestValidator } from "../middlewares/validation.middleware";
 import { z } from "zod";
 import { getQRCode, setQRCode, clearQRCode } from "../utils/qr-store";
+import { prepararParaQR } from "../session/prepare";
 
 type Variables = {
   user: User;
@@ -145,9 +146,10 @@ export const createDashboardController = () => {
 
     const sessionName = user.username;
 
-    // Check if session already exists
-    const existingSession = whatsapp.getSession(sessionName);
-    if (existingSession) {
+    // Só recusa se a sessão estiver AUTENTICADA. Objeto de sessão existe
+    // durante o pareamento e sobrevive à sessão morta — recusar por existência
+    // escondia o QR de quem precisava reconectar.
+    if ((await prepararParaQR(sessionName)) === "ja-conectada") {
       return c.json({
         data: {
           message: "Session already connected",

@@ -8,6 +8,7 @@ import { HTTPException } from "hono/http-exception";
 import { basicAuthMiddleware } from "../middlewares/auth.middleware";
 import type { User } from "../database/db";
 import { setQRCode, clearQRCode } from "../utils/qr-store";
+import { prepararParaQR } from "../session/prepare";
 
 type Variables = {
   user: User;
@@ -92,10 +93,11 @@ export const createSessionController = () => {
       // Always use username as session name to maintain consistency
       const sessionName = user.username;
 
-      const isExist = whatsapp.getSession(sessionName);
-      if (isExist) {
+      // Ver prepararParaQR: existir não é estar conectada. Sessão pendurada
+      // é descartada aqui para que um QR novo possa ser emitido.
+      if ((await prepararParaQR(sessionName)) === "ja-conectada") {
         throw new HTTPException(400, {
-          message: "Session already exist",
+          message: "Session already connected",
         });
       }
 
@@ -139,10 +141,11 @@ export const createSessionController = () => {
       // Always use username as session name to maintain consistency
       const sessionName = user.username;
 
-      const isExist = whatsapp.getSession(sessionName);
-      if (isExist) {
+      // Ver prepararParaQR: existir não é estar conectada. Sessão pendurada
+      // é descartada aqui para que um QR novo possa ser emitido.
+      if ((await prepararParaQR(sessionName)) === "ja-conectada") {
         throw new HTTPException(400, {
-          message: "Session already exist",
+          message: "Session already connected",
         });
       }
 
