@@ -73,7 +73,7 @@ const OBRIGATORIOS: Record<string, string[]> = {
 // Sem isso, criar um bot novo com o nome de tenant de um bot existente
 // sobrescrevia as credenciais dele e derrubava a conexão viva: o bot antigo
 // emudecia em produção e a criação do novo reportava sucesso.
-const IDENTIDADE: Record<string, string> = {
+export const IDENTIDADE: Record<string, string> = {
   teams: "appId",
   whatsapp: "phoneNumberId",
 };

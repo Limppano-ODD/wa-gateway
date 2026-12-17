@@ -223,6 +223,32 @@
             color: #888;
             font-size: 12px;
         }
+        /* Painel de detalhe do inquilino */
+        .inq-resumo { display:flex; gap:10px; flex-wrap:wrap; align-items:center; margin-bottom:14px; }
+        .inq-chip {
+            background:#eef2f7; border:1px solid #d5dde8; border-radius:999px;
+            padding:3px 12px; font-size:13px; color:#44506a;
+        }
+        .inq-chip b { color:#1f2a44; font-weight:600; }
+        .inq-aviso {
+            background:#fff8e6; border-left:4px solid #e0a800; border-radius:4px;
+            padding:10px 14px; margin-bottom:14px; font-size:14px; color:#6b5200; line-height:1.45;
+        }
+        .inq-tabela code { font-size:13px; color:#1f2a44; }
+        /* Valor em fonte mono: segredo revelado precisa ser conferido caractere
+           a caractere, e proporcional confunde l/1/I e O/0. */
+        .inq-valor {
+            font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+            font-size:13px; word-break:break-all;
+        }
+        .inq-fixo { color:#8a93a6; font-size:12px; cursor:help; border-bottom:1px dotted #b6bdcc; }
+        .inq-tam { color:#8a93a6; font-size:12px; margin-left:6px; white-space:nowrap; }
+        .inq-edit {
+            font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+            font-size:13px; width:100%; padding:6px 8px;
+            border:1px solid #9bb0cc; border-radius:4px;
+        }
+        .inq-edit:focus { outline:2px solid #2d6cdf; outline-offset:1px; border-color:#2d6cdf; }
     </style>
 </head>
 <body>
@@ -301,12 +327,29 @@
                         <th>Status</th>
                         <th>Pontes abertas</th>
                         <th>Fila</th>
+                        <th></th>
                     </tr>
                 </thead>
                 <tbody id="bridgeTenantsBody">
-                    <tr><td colspan="6" style="text-align: center;">Carregando...</td></tr>
+                    <tr><td colspan="7" style="text-align: center;">Carregando...</td></tr>
                 </tbody>
             </table>
+        </div>
+
+        <div class="card" id="inquilinoCard" style="display:none">
+            <h2>⚙️ <span id="inqNome"></span>
+                <button class="btn-refresh" onclick="fecharInquilino()" style="float:right">✕ Fechar</button>
+            </h2>
+            <div id="inqMessage"></div>
+            <div id="inqResumo" class="inq-resumo"></div>
+            <div id="inqAviso"></div>
+            <table class="inq-tabela">
+                <thead>
+                    <tr><th style="width:22%">Campo</th><th>Valor</th><th style="width:30%">Ações</th></tr>
+                </thead>
+                <tbody id="inqCampos"></tbody>
+            </table>
+            <div id="inqRodape" style="margin-top:16px"></div>
         </div>
 
         <div class="card">
@@ -583,7 +626,7 @@
 
                 const tenantsBody = document.getElementById('bridgeTenantsBody');
                 if (!data.tenants || data.tenants.length === 0) {
-                    tenantsBody.innerHTML = '<tr><td colspan="6" style="text-align: center;">Nenhum tenant cadastrado</td></tr>';
+                    tenantsBody.innerHTML = '<tr><td colspan="7" style="text-align: center;">Nenhum tenant cadastrado</td></tr>';
                 } else {
                     tenantsBody.innerHTML = data.tenants.map(t => {
                         const pontes = data.online[t.name] || 0;
@@ -601,6 +644,7 @@
                                 <td><span class="badge ${online ? 'online' : 'offline'}">${online ? 'online' : 'offline'}</span></td>
                                 <td>${pontes}</td>
                                 <td>${filaClasse ? `<span class="badge ${filaClasse}">${filaTxt}</span>` : filaTxt}</td>
+                                <td><button class="btn-refresh" onclick="abrirInquilino('${t.name}')">⚙️ Detalhes</button></td>
                             </tr>
                         `;
                     }).join('');
@@ -622,6 +666,175 @@
                 }
             } catch (error) {
                 showMessage('bridgeMessage', 'Falha ao carregar bridge: ' + error.message, 'error');
+            }
+        }
+
+        // --- Detalhe do inquilino -------------------------------------------
+        //
+        // Segredo nunca chega junto com a lista: a tela recebe mascarado e so
+        // pede o valor real quando alguem clica no olho. Isso mantem token de
+        // bot fora de captura de tela e de "deixei o admin aberto na mesa".
+
+        let inqAtual = null;
+
+        // A tela antiga interpola valor direto no HTML. Nome de inquilino e
+        // validado por regex no servidor, mas campo de config NAO e: endpoint
+        // ou appId podem conter "<". Escapar aqui evita que config vire markup.
+        function esc(v) {
+            return String(v ?? '').replace(/[&<>"']/g, function (ch) {
+                return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch];
+            });
+        }
+
+        function fecharInquilino() {
+            inqAtual = null;
+            document.getElementById('inquilinoCard').style.display = 'none';
+        }
+
+        async function abrirInquilino(nome) {
+            try {
+                const r = await fetch('/admin/bridge/' + encodeURIComponent(nome), { credentials: 'include' });
+                const d = await r.json();
+                if (!d.success) {
+                    showMessage('bridgeMessage', d.error || 'Falha ao abrir inquilino', 'error');
+                    return;
+                }
+                inqAtual = d;
+                document.getElementById('inquilinoCard').style.display = '';
+                document.getElementById('inqNome').textContent = d.name;
+                document.getElementById('inqMessage').innerHTML = '';
+
+                const online = d.pontes > 0;
+                document.getElementById('inqResumo').innerHTML =
+                    '<span class="inq-chip">canal <b>' + esc(d.channel) + '</b></span>' +
+                    '<span class="inq-chip">origem <b>' + esc(d.origem) + '</b></span>' +
+                    '<span class="inq-chip">pontes <b>' + esc(d.pontes) + '</b></span>' +
+                    '<span class="badge ' + (online ? 'online' : 'offline') + '">' + (online ? 'online' : 'offline') + '</span>';
+
+                document.getElementById('inqAviso').innerHTML = d.naoEditavel
+                    ? '<div class="inq-aviso">🔒 ' + esc(d.naoEditavel) + '</div>'
+                    : '';
+
+                const editavel = !d.naoEditavel;
+                document.getElementById('inqCampos').innerHTML = d.campos.map(function (c) {
+                    const id = 'campo-' + c.campo;
+                    const tam = c.segredo ? '<span class="inq-tam">' + c.tamanho + ' car.</span>' : '';
+                    const acoes = c.segredo
+                        ? '<button class="btn-refresh" onclick="revelar(\'' + esc(c.campo) + '\')" id="olho-' + esc(c.campo) + '">👁️ Mostrar</button>'
+                        : '';
+                    const editar = c.fixo
+                        ? '<span class="inq-fixo" title="' + esc(c.fixo) + '">🔒 fixo</span>'
+                        : (editavel
+                            ? '<button class="btn-refresh" onclick="editar(\'' + esc(c.campo) + '\')">✏️ Alterar</button>'
+                            : '');
+                    return '<tr>' +
+                        '<td><code>' + esc(c.campo) + '</code>' + (c.segredo ? ' 🔑' : '') + '</td>' +
+                        '<td><span class="inq-valor" id="' + esc(id) + '">' + esc(c.valor) + '</span> ' + tam + '</td>' +
+                        '<td>' + acoes + ' ' + editar + '</td>' +
+                        '</tr>';
+                }).join('');
+
+                document.getElementById('inqRodape').innerHTML = editavel
+                    ? '<small>Campo deixado em branco mantém o valor atual — salvar não grava máscara por cima do segredo.</small>'
+                    : '';
+            } catch (e) {
+                showMessage('bridgeMessage', 'Falha ao abrir inquilino: ' + e.message, 'error');
+            }
+        }
+
+        async function revelar(campo) {
+            if (!inqAtual) return;
+            const alvo = document.getElementById('campo-' + campo);
+            const botao = document.getElementById('olho-' + campo);
+
+            // Segundo clique esconde de novo, sem nova ida ao servidor: evita
+            // gerar varias linhas de auditoria por alguem alternando a vista.
+            if (botao.dataset.revelado === '1') {
+                alvo.textContent = botao.dataset.mascara;
+                botao.textContent = '👁️ Mostrar';
+                botao.dataset.revelado = '0';
+                return;
+            }
+
+            try {
+                const r = await fetch('/admin/bridge/' + encodeURIComponent(inqAtual.name) + '/revelar', {
+                    method: 'POST',
+                    credentials: 'include',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ campo: campo })
+                });
+                const d = await r.json();
+                if (!d.success) {
+                    showMessage('inqMessage', d.error || 'Falha ao revelar', 'error');
+                    return;
+                }
+                botao.dataset.mascara = alvo.textContent;
+                botao.dataset.revelado = '1';
+                alvo.textContent = d.valor;
+                botao.textContent = '🙈 Esconder';
+            } catch (e) {
+                showMessage('inqMessage', 'Falha ao revelar: ' + e.message, 'error');
+            }
+        }
+
+        // Edicao no lugar, nao prompt(): token de bot tem 40+ caracteres e
+        // colar isso na caixinha do navegador e sofrimento — sem ver o que
+        // colou, sem corrigir, sem saber se veio inteiro.
+        function editar(campo) {
+            if (!inqAtual) return;
+            const alvo = document.getElementById('campo-' + campo);
+            if (!alvo || alvo.dataset.editando === '1') return;
+
+            const anterior = alvo.textContent;
+            alvo.dataset.editando = '1';
+            alvo.innerHTML =
+                '<input class="inq-edit" id="edit-' + esc(campo) + '" ' +
+                'placeholder="colar o novo valor — vazio cancela" autocomplete="off" spellcheck="false">' +
+                '<div style="margin-top:6px;display:flex;gap:8px">' +
+                '<button class="btn-refresh" id="salvar-' + esc(campo) + '">💾 Salvar</button>' +
+                '<button class="btn-refresh" id="cancelar-' + esc(campo) + '">Cancelar</button>' +
+                '</div>';
+
+            const input = document.getElementById('edit-' + campo);
+            input.focus();
+
+            const cancelar = function () {
+                alvo.dataset.editando = '0';
+                alvo.textContent = anterior;
+            };
+            document.getElementById('cancelar-' + campo).onclick = cancelar;
+            document.getElementById('salvar-' + campo).onclick = function () { salvar(campo, input.value); };
+            input.onkeydown = function (ev) {
+                if (ev.key === 'Enter') salvar(campo, input.value);
+                if (ev.key === 'Escape') cancelar();
+            };
+        }
+
+        async function salvar(campo, valor) {
+            if (!inqAtual) return;
+            const v = String(valor || '').trim();
+            if (v === '') return;
+
+            const corpo = campo === 'wsToken'
+                ? { wsToken: v }
+                : { config: Object.fromEntries([[campo, v]]) };
+
+            try {
+                const r = await fetch('/admin/bridge/' + encodeURIComponent(inqAtual.name), {
+                    method: 'PUT',
+                    credentials: 'include',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(corpo)
+                });
+                const d = await r.json();
+                if (!d.success) {
+                    showMessage('inqMessage', d.error || 'Falha ao salvar', 'error');
+                    return;
+                }
+                showMessage('inqMessage', 'Alterado: ' + (d.alterados || []).join(', '), 'success');
+                abrirInquilino(inqAtual.name);
+            } catch (e) {
+                showMessage('inqMessage', 'Falha ao salvar: ' + e.message, 'error');
             }
         }
 
