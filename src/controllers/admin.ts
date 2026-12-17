@@ -316,6 +316,11 @@ export const createAdminController = () => {
   app.get("/", async (c) => {
     const htmlPath = join(__dirname, "../views/admin.html");
     const htmlContent = readFileSync(htmlPath, "utf-8");
+    // Sem Cache-Control o navegador guarda esta pagina por heuristica propria
+    // e continua mostrando a versao anterior depois de um deploy — o operador
+    // ve a tela velha e conclui que o deploy nao subiu. O HTML e lido do disco
+    // a cada pedido e pesa poucos KB, entao nao ha o que economizar guardando.
+    c.header("Cache-Control", "no-store, must-revalidate");
     return c.html(htmlContent);
   });
 
