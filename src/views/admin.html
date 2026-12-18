@@ -689,6 +689,9 @@
         function fecharInquilino() {
             inqAtual = null;
             document.getElementById('inquilinoCard').style.display = 'none';
+            // Volta para a tabela: senao o fechamento deixa a pagina parada
+            // num ponto vazio, sem referencia visual nenhuma.
+            document.getElementById('bridgeTenantsTable').scrollIntoView({ behavior: 'smooth', block: 'start' });
         }
 
         async function abrirInquilino(nome) {
@@ -700,7 +703,8 @@
                     return;
                 }
                 inqAtual = d;
-                document.getElementById('inquilinoCard').style.display = '';
+                const card = document.getElementById('inquilinoCard');
+                card.style.display = '';
                 document.getElementById('inqNome').textContent = d.name;
                 document.getElementById('inqMessage').innerHTML = '';
 
@@ -737,6 +741,12 @@
                 document.getElementById('inqRodape').innerHTML = editavel
                     ? '<small>Campo deixado em branco mantém o valor atual — salvar não grava máscara por cima do segredo.</small>'
                     : '';
+
+                // A tabela de inquilinos e longa: sem rolar, o painel abre
+                // abaixo da dobra e o clique parece nao ter feito nada — foi
+                // exatamente o que aconteceu em producao (seis cliques na
+                // mesma linha em dois segundos, todos respondidos 200).
+                card.scrollIntoView({ behavior: 'smooth', block: 'start' });
             } catch (e) {
                 showMessage('bridgeMessage', 'Falha ao abrir inquilino: ' + e.message, 'error');
             }
